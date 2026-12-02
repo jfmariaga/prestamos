@@ -22,6 +22,8 @@ class InterestDueList extends Component
 
     public function render()
     {
+        app(\App\Services\LoanLedger::class)->refreshStale();
+
         $query = Loan::query()
             ->where('status', Loan::STATUS_ACTIVE)
             ->whereBetween('next_interest_due_date', [

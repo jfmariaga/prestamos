@@ -8,5 +8,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('loans:accrue-interest')->daily();
+Schedule::command('loans:recalculate')->dailyAt('00:05');
 Schedule::command('loans:notify-upcoming-due-dates')->dailyAt('08:00');

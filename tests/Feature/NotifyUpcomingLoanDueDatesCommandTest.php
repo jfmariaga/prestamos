@@ -27,7 +27,7 @@ class NotifyUpcomingLoanDueDatesCommandTest extends TestCase
             'outstanding_principal' => 100,
             'interest_rate' => 20,
             'outstanding_interest' => 20,
-            'loan_date' => now()->toDateString(),
+            'loan_date' => today()->addDays(2)->subMonthNoOverflow()->toDateString(),
             'next_interest_due_date' => now()->addDays(2)->toDateString(),
             'status' => Loan::STATUS_ACTIVE,
         ]);
@@ -53,7 +53,7 @@ class NotifyUpcomingLoanDueDatesCommandTest extends TestCase
             'outstanding_principal' => 100,
             'interest_rate' => 20,
             'outstanding_interest' => 20,
-            'loan_date' => now()->toDateString(),
+            'loan_date' => today()->addDays(2)->subMonthNoOverflow()->toDateString(),
             'next_interest_due_date' => now()->addDays(2)->toDateString(),
             'status' => Loan::STATUS_ACTIVE,
         ]);

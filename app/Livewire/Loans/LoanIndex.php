@@ -21,6 +21,8 @@ class LoanIndex extends Component
 
     public function render()
     {
+        app(\App\Services\LoanLedger::class)->refreshStale();
+
         $loans = Loan::query()
             ->with(['user', 'borrower'])
             ->withCount('payments')

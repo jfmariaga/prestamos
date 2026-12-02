@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Loan;
 use App\Models\User;
 use App\Notifications\LoanDueDateReminder;
+use App\Services\LoanLedger;
 use App\Services\Whatsapp\WhatsappNotifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -16,8 +17,10 @@ class NotifyUpcomingLoanDueDates extends Command
 
     protected $description = 'Notifica a los usuarios sobre préstamos próximos a su fecha de pago de interés o de compromiso';
 
-    public function handle(WhatsappNotifier $notifier): int
+    public function handle(WhatsappNotifier $notifier, LoanLedger $ledger): int
     {
+        $ledger->refreshStale();
+
         $daysBefore = (int) config('loans.notification_days_before', 2);
         $targetDate = Carbon::today()->addDays($daysBefore);
 
@@ -57,11 +60,12 @@ class NotifyUpcomingLoanDueDates extends Command
 
             if ($whatsappEnabled && $whatsappRecipients->isNotEmpty()) {
                 $message = sprintf(
-                    'Recordatorio: el préstamo de %s (tel. %s) tiene %s el %s. Saldo pendiente: %s.',
+                    'Recordatorio: el préstamo de %s (tel. %s) tiene %s el %s. Interés a pagar: %s. Saldo total pendiente: %s.',
                     $loan->borrower->name,
                     $loan->borrower->phone,
                     $loan->hasCommitmentDate() && ! $loan->hasBrokenCommitment() ? 'fecha de compromiso de pago' : 'pago de interés',
                     $loan->next_interest_due_date->format('d/m/Y'),
+                    number_format((float) $loan->outstanding_interest, 2),
                     number_format($loan->totalOutstanding(), 2)
                 );
 

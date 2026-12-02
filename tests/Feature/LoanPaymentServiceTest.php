@@ -13,23 +13,24 @@ class LoanPaymentServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeLoan(float $outstandingPrincipal, float $outstandingInterest, float $rate = 20): Loan
+    /** Préstamo de 100 al 20% hecho hoy: interés del mes en curso = 20. */
+    private function makeLoan(): Loan
     {
         return Loan::create([
             'borrower_id' => Borrower::factory()->create()->id,
-            'principal_amount' => $outstandingPrincipal,
-            'outstanding_principal' => $outstandingPrincipal,
-            'interest_rate' => $rate,
-            'outstanding_interest' => $outstandingInterest,
-            'loan_date' => now()->subMonth()->toDateString(),
-            'next_interest_due_date' => now()->toDateString(),
+            'principal_amount' => 100,
+            'outstanding_principal' => 100,
+            'interest_rate' => 20,
+            'outstanding_interest' => 0,
+            'loan_date' => today()->toDateString(),
+            'next_interest_due_date' => today()->toDateString(),
             'status' => Loan::STATUS_ACTIVE,
         ]);
     }
 
     public function test_payment_settles_interest_before_principal(): void
     {
-        $loan = $this->makeLoan(outstandingPrincipal: 100, outstandingInterest: 20);
+        $loan = $this->makeLoan();
 
         $payment = app(LoanPaymentService::class)->applyPayment($loan, 50);
 
@@ -41,7 +42,7 @@ class LoanPaymentServiceTest extends TestCase
 
     public function test_partial_payment_smaller_than_interest_only_reduces_interest(): void
     {
-        $loan = $this->makeLoan(outstandingPrincipal: 100, outstandingInterest: 20);
+        $loan = $this->makeLoan();
 
         app(LoanPaymentService::class)->applyPayment($loan, 15);
 
@@ -53,9 +54,9 @@ class LoanPaymentServiceTest extends TestCase
 
     public function test_full_payment_marks_loan_as_paid(): void
     {
-        $loan = $this->makeLoan(outstandingPrincipal: 100, outstandingInterest: 0);
+        $loan = $this->makeLoan();
 
-        app(LoanPaymentService::class)->applyPayment($loan, 100);
+        app(LoanPaymentService::class)->applyPayment($loan, 120);
 
         $loan->refresh();
 
@@ -65,7 +66,7 @@ class LoanPaymentServiceTest extends TestCase
 
     public function test_cannot_pay_an_already_paid_loan(): void
     {
-        $loan = $this->makeLoan(outstandingPrincipal: 0, outstandingInterest: 0);
+        $loan = $this->makeLoan();
         $loan->status = Loan::STATUS_PAID;
         $loan->save();
 
@@ -74,16 +75,21 @@ class LoanPaymentServiceTest extends TestCase
         app(LoanPaymentService::class)->applyPayment($loan, 10);
     }
 
-    public function test_monthly_accrual_generates_interest_from_outstanding_principal(): void
+    public function test_payment_date_cannot_be_in_the_future(): void
     {
-        $loan = $this->makeLoan(outstandingPrincipal: 70, outstandingInterest: 0, rate: 20);
-        $previousDueDate = $loan->next_interest_due_date->copy();
+        $loan = $this->makeLoan();
 
-        app(LoanPaymentService::class)->accrueMonthlyInterest($loan);
+        $this->expectException(ValidationException::class);
 
-        $loan->refresh();
+        app(LoanPaymentService::class)->applyPayment($loan, 10, today()->addDay());
+    }
 
-        $this->assertSame('14.00', $loan->outstanding_interest);
-        $this->assertTrue($loan->next_interest_due_date->equalTo($previousDueDate->addMonth()));
+    public function test_payment_date_cannot_be_before_the_loan_date(): void
+    {
+        $loan = $this->makeLoan();
+
+        $this->expectException(ValidationException::class);
+
+        app(LoanPaymentService::class)->applyPayment($loan, 10, today()->subDay());
     }
 }

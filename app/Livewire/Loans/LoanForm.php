@@ -4,6 +4,7 @@ namespace App\Livewire\Loans;
 
 use App\Models\Borrower;
 use App\Models\Loan;
+use App\Services\LoanLedger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -82,7 +83,7 @@ class LoanForm extends Component
             'borrower_reference' => ['required', 'string', 'max:255'],
             'principal_amount' => ['required', 'numeric', 'min:0.01'],
             'interest_rate' => ['required', 'numeric', 'min:0'],
-            'loan_date' => ['required', 'date'],
+            'loan_date' => ['required', 'date', 'before_or_equal:today'],
         ];
 
         if ($this->has_commitment_date) {
@@ -116,60 +117,39 @@ class LoanForm extends Component
             $newAgreedInterestAmount = null;
         }
 
-        $newInitialInterest = $this->has_commitment_date
-            ? $newAgreedInterestAmount
-            : round($principal * ($rate / 100), 2);
-
         $borrower = Borrower::updateOrCreate(
             ['phone' => $data['borrower_phone']],
             ['name' => $data['borrower_name'], 'reference' => $data['borrower_reference']],
         );
 
+        $attributes = [
+            'borrower_id' => $borrower->id,
+            'principal_amount' => $principal,
+            'interest_rate' => $rate,
+            'loan_date' => $loanDate->toDateString(),
+            'commitment_date' => $commitmentDate?->toDateString(),
+            'agreed_interest_amount' => $newAgreedInterestAmount,
+        ];
+
         if ($this->loan) {
-            $oldPrincipal = (float) $this->loan->principal_amount;
-            $oldInitialInterest = $this->loan->hasCommitmentDate()
-                ? (float) $this->loan->agreed_interest_amount
-                : round($oldPrincipal * ((float) $this->loan->interest_rate / 100), 2);
-
-            $outstandingPrincipal = max(round((float) $this->loan->outstanding_principal + ($principal - $oldPrincipal), 2), 0);
-            $outstandingInterest = max(round((float) $this->loan->outstanding_interest + ($newInitialInterest - $oldInitialInterest), 2), 0);
-
-            $nextInterestDueDate = $commitmentDate ?: $loanDate->copy()->addMonth();
-
-            $this->loan->update([
-                'borrower_id' => $borrower->id,
-                'principal_amount' => $principal,
-                'outstanding_principal' => $outstandingPrincipal,
-                'interest_rate' => $rate,
-                'outstanding_interest' => $outstandingInterest,
-                'loan_date' => $loanDate->toDateString(),
-                'commitment_date' => $commitmentDate?->toDateString(),
-                'agreed_interest_amount' => $newAgreedInterestAmount,
-                'next_interest_due_date' => $nextInterestDueDate->toDateString(),
-                'commitment_broken_at' => $this->has_commitment_date ? $this->loan->commitment_broken_at : null,
-                'status' => ($outstandingPrincipal <= 0 && $outstandingInterest <= 0) ? Loan::STATUS_PAID : Loan::STATUS_ACTIVE,
-            ]);
+            $this->loan->update($attributes);
+            app(LoanLedger::class)->sync($this->loan);
 
             session()->flash('success', 'Préstamo actualizado correctamente.');
 
             return redirect()->route('loans.show', $this->loan);
         }
 
-        $loan = Loan::create([
+        // Los saldos y la próxima fecha de pago los calcula LoanLedger a partir de las fechas.
+        $loan = Loan::create($attributes + [
             'user_id' => Auth::id(),
-            'borrower_id' => $borrower->id,
-            'principal_amount' => $principal,
             'outstanding_principal' => $principal,
-            'interest_rate' => $rate,
-            'outstanding_interest' => $newInitialInterest,
-            'loan_date' => $loanDate->toDateString(),
-            'commitment_date' => $commitmentDate?->toDateString(),
-            'agreed_interest_amount' => $newAgreedInterestAmount,
-            'next_interest_due_date' => $commitmentDate
-                ? $commitmentDate->toDateString()
-                : $loanDate->copy()->addMonth()->toDateString(),
+            'outstanding_interest' => 0,
+            'next_interest_due_date' => $loanDate->toDateString(),
             'status' => Loan::STATUS_ACTIVE,
         ]);
+
+        app(LoanLedger::class)->sync($loan);
 
         session()->flash('success', 'Préstamo creado correctamente.');
 

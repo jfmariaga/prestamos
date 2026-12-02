@@ -19,6 +19,8 @@ class Dashboard extends Component
 
     public function render()
     {
+        app(\App\Services\LoanLedger::class)->refreshStale();
+
         $metrics = app(DashboardMetricsService::class)->compute(
             Carbon::parse($this->rangeStart),
             Carbon::parse($this->rangeEnd),

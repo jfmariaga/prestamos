@@ -39,7 +39,9 @@ class LoanDueDateReminder extends Notification
                 "| Deudor | {$this->loan->borrower->name} |\n".
                 "| Teléfono | {$this->loan->borrower->phone} |\n".
                 "| {$concepto} | {$this->loan->next_interest_due_date->format('d/m/Y')} |\n".
-                '| Saldo pendiente | $'.number_format($this->loan->totalOutstanding(), 2).' |'
+                '| Interés a pagar | $'.number_format((float) $this->loan->outstanding_interest, 2)." |
+".
+                '| Saldo total pendiente | $'.number_format($this->loan->totalOutstanding(), 2).' |'
             )
             ->action('Ver préstamo', route('loans.show', $this->loan))
             ->line('Este es un recordatorio automático generado por el sistema. No es necesario responder a este correo.');

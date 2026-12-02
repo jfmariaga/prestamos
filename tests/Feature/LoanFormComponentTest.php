@@ -79,7 +79,7 @@ class LoanFormComponentTest extends TestCase
             ->set('loan_date', $loanDate->toDateString())
             ->set('has_commitment_date', true)
             ->set('commitment_date', $commitmentDate->toDateString())
-            ->set('agreed_interest_amount', '15')
+            ->set('agreed_interest_rate', '15')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -107,7 +107,7 @@ class LoanFormComponentTest extends TestCase
             ->set('loan_date', now()->toDateString())
             ->set('has_commitment_date', true)
             ->call('save')
-            ->assertHasErrors(['commitment_date', 'agreed_interest_amount']);
+            ->assertHasErrors(['commitment_date', 'agreed_interest_rate']);
     }
 
     public function test_commitment_date_must_be_after_the_loan_date(): void
@@ -124,7 +124,7 @@ class LoanFormComponentTest extends TestCase
             ->set('loan_date', now()->toDateString())
             ->set('has_commitment_date', true)
             ->set('commitment_date', now()->subDay()->toDateString())
-            ->set('agreed_interest_amount', '15')
+            ->set('agreed_interest_rate', '15')
             ->call('save')
             ->assertHasErrors(['commitment_date']);
     }

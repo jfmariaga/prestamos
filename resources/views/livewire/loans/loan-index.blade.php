@@ -34,13 +34,16 @@
                     <td class="px-3 py-2">${{ number_format($loan->outstanding_principal, 2) }}</td>
                     <td class="px-3 py-2">${{ number_format($loan->outstanding_interest, 2) }}</td>
                     <td class="px-3 py-2">{{ rtrim(rtrim(number_format($loan->interest_rate, 2), '0'), '.') }}%</td>
-                    <td class="px-3 py-2">{{ $loan->next_interest_due_date->format('d/m/Y') }}</td>
+                    <td @class(['px-3 py-2', 'text-red-700 font-medium' => $loan->isOverdue()])>{{ $loan->next_interest_due_date->format('d/m/Y') }}</td>
                     <td class="px-3 py-2">
                         <div class="flex items-center gap-1 flex-wrap">
                             @if ($loan->status === 'paid')
                                 <span class="inline-flex items-center rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800">Pagado</span>
                             @else
                                 <span class="inline-flex items-center rounded-full bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-800">Activo</span>
+                            @endif
+                            @if ($loan->isOverdue())
+                                <span class="inline-flex items-center rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">En mora {{ $loan->daysOverdue() }}d</span>
                             @endif
                             @if ($loan->hasBrokenCommitment())
                                 <span class="inline-flex items-center rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">Incumplió</span>

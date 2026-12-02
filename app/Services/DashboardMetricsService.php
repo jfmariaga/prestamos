@@ -20,7 +20,7 @@ class DashboardMetricsService
             'saldoDisponibleParaPrestar' => (float) LoanPayment::query()->sum('principal_amount'),
             'capitalPrestado' => (float) Loan::query()->where('status', Loan::STATUS_ACTIVE)->sum('outstanding_principal'),
             'interesPendienteTotal' => (float) Loan::query()->where('status', Loan::STATUS_ACTIVE)->sum('outstanding_interest'),
-            'interesPendienteEnMora' => (float) $this->overdueLoansQuery()->sum('outstanding_interest'),
+            'interesPendienteEnMora' => (float) $this->overdueLoansQuery()->sum('overdue_interest'),
             'interesCobradoRango' => (float) LoanPayment::query()
                 ->whereBetween('paid_at', [$rangeStart, $rangeEnd])
                 ->sum('interest_amount'),

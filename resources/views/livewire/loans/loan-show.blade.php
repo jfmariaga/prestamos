@@ -1,3 +1,11 @@
+@php
+    $money = fn ($v) => '$'.number_format((float) $v, 2);
+    $statusLabels = [
+        'paid' => ['Pagado', 'bg-green-100 text-green-800'],
+        'overdue' => ['En mora', 'bg-red-100 text-red-800'],
+        'current' => ['Mes en curso', 'bg-yellow-100 text-yellow-800'],
+    ];
+@endphp
 <div class="space-y-6">
     <div class="bg-white shadow-sm sm:rounded-lg p-6">
         <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
@@ -9,7 +17,7 @@
                 @if ($loan->hasBrokenCommitment())
                     <span class="inline-flex items-center rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">Incumplió acuerdo</span>
                 @endif
-                @if ($loan->isOverdue())
+                @if ($statement->isOverdue())
                     <span class="inline-flex items-center rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">En mora</span>
                 @endif
                 @if ($loan->status === 'paid')
@@ -34,46 +42,104 @@
                 <div class="font-medium">{{ $loan->user?->name ?? '—' }}</div>
             </div>
             <div>
-                <div class="text-gray-500">Capital inicial</div>
-                <div class="font-medium">${{ number_format($loan->principal_amount, 2) }}</div>
-            </div>
-            <div>
-                <div class="text-gray-500">Tasa de interés</div>
-                <div class="font-medium">{{ rtrim(rtrim(number_format($loan->interest_rate, 2), '0'), '.') }}%</div>
-            </div>
-            <div>
-                <div class="text-gray-500">Capital pendiente</div>
-                <div class="font-medium">${{ number_format($loan->outstanding_principal, 2) }}</div>
-            </div>
-            <div>
-                <div class="text-gray-500">Interés pendiente</div>
-                <div class="font-medium">${{ number_format($loan->outstanding_interest, 2) }}</div>
-            </div>
-            <div>
                 <div class="text-gray-500">Fecha del préstamo</div>
                 <div class="font-medium">{{ $loan->loan_date->format('d/m/Y') }}</div>
             </div>
             <div>
-                <div class="text-gray-500">{{ $loan->hasCommitmentDate() && ! $loan->hasBrokenCommitment() ? 'Fecha de compromiso' : 'Próximo pago de interés' }}</div>
-                <div @class(['font-medium', 'text-red-700' => $loan->isOverdue()])>
-                    {{ $loan->next_interest_due_date->format('d/m/Y') }}
-                    @if ($loan->isOverdue())
-                        <span class="text-xs text-red-600">({{ $loan->next_interest_due_date->diffInDays(now()) }} días en mora)</span>
-                    @endif
-                </div>
+                <div class="text-gray-500">Capital inicial</div>
+                <div class="font-medium">{{ $money($loan->principal_amount) }}</div>
+            </div>
+            <div>
+                <div class="text-gray-500">Tasa de interés mensual</div>
+                <div class="font-medium">{{ rtrim(rtrim(number_format($loan->interest_rate, 2), '0'), '.') }}%</div>
+            </div>
+            <div>
+                <div class="text-gray-500">Capital pendiente</div>
+                <div class="font-medium">{{ $money($statement->outstandingPrincipal) }}</div>
             </div>
             @if ($loan->hasCommitmentDate())
                 <div>
-                    <div class="text-gray-500">Interés pactado para el plazo</div>
-                    <div class="font-medium">${{ number_format($loan->agreed_interest_amount, 2) }}</div>
+                    <div class="text-gray-500">Compromiso: {{ $loan->commitment_date->format('d/m/Y') }}</div>
+                    <div class="font-medium">Interés pactado {{ $money($loan->agreed_interest_amount) }}</div>
+                    @if ($loan->hasBrokenCommitment())
+                        <div class="text-xs text-red-700">Incumplido desde {{ $loan->commitment_broken_at->format('d/m/Y') }}</div>
+                    @endif
                 </div>
             @endif
-            @if ($loan->hasBrokenCommitment())
-                <div>
-                    <div class="text-gray-500">Incumplió el acuerdo</div>
-                    <div class="font-medium text-red-700">{{ $loan->commitment_broken_at->format('d/m/Y') }}</div>
+        </div>
+    </div>
+
+    @if (! $statement->isPaid)
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div @class(['rounded-lg border px-4 py-3', 'border-red-200 bg-red-50' => $statement->isOverdue(), 'border-gray-200 bg-white' => ! $statement->isOverdue()])>
+                <div @class(['text-sm', 'text-red-800' => $statement->isOverdue(), 'text-gray-500' => ! $statement->isOverdue()])>Interés en mora</div>
+                <div @class(['text-xl font-semibold', 'text-red-700' => $statement->isOverdue(), 'text-gray-900' => ! $statement->isOverdue()])>{{ $money($statement->overdueInterest) }}</div>
+                <div class="text-xs text-gray-600">
+                    @if ($statement->isOverdue())
+                        {{ $statement->overdueMonths }} {{ $statement->overdueMonths === 1 ? 'mes vencido' : 'meses vencidos' }} · {{ $statement->daysOverdue }} {{ $statement->daysOverdue === 1 ? 'día' : 'días' }} en mora (desde {{ $statement->nextDueDate->format('d/m/Y') }})
+                    @else
+                        Al día
+                    @endif
                 </div>
-            @endif
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+                <div class="text-sm text-gray-500">Mes en curso</div>
+                <div class="text-xl font-semibold text-gray-900">{{ $money($statement->currentInterest) }}</div>
+                <div class="text-xs text-gray-600">
+                    @if ($statement->currentPeriod)
+                        {{ $statement->currentPeriod['start']->format('d/m/Y') }} – {{ $statement->currentPeriod['end']->format('d/m/Y') }} · vence el {{ $statement->currentPeriod['end']->format('d/m/Y') }}
+                        @if ($statement->currentInterest <= 0)
+                            (ya pagado)
+                        @endif
+                    @endif
+                </div>
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+                <div class="text-sm text-gray-500">Para quedar al día hoy</div>
+                <div class="text-xl font-semibold text-gray-900">{{ $money($statement->amountToBeCurrent()) }}</div>
+                <div class="text-xs text-gray-600">
+                    @if ($statement->currentPeriod)
+                        Al corte del {{ $statement->currentPeriod['end']->format('d/m/Y') }}: {{ $money($statement->amountDueAtNextCut()) }}<br>
+                    @endif
+                    Para cancelar todo hoy: {{ $money($statement->payoffAmount()) }}
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <div class="bg-white shadow-sm sm:rounded-lg p-6">
+        <h3 class="text-lg font-medium text-gray-900 mb-4">Intereses por mes</h3>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead>
+                    <tr class="text-left text-gray-500">
+                        <th class="px-3 py-2">#</th>
+                        <th class="px-3 py-2">Periodo</th>
+                        <th class="px-3 py-2">Vence</th>
+                        <th class="px-3 py-2">Capital base</th>
+                        <th class="px-3 py-2">Interés</th>
+                        <th class="px-3 py-2">Pagado</th>
+                        <th class="px-3 py-2">Pendiente</th>
+                        <th class="px-3 py-2">Estado</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach (array_reverse($statement->periods) as $period)
+                        <tr>
+                            <td class="px-3 py-2">{{ $period['number'] }}</td>
+                            <td class="px-3 py-2">{{ $period['start']->format('d/m/Y') }} – {{ $period['end']->format('d/m/Y') }}</td>
+                            <td class="px-3 py-2">{{ $period['end']->format('d/m/Y') }}</td>
+                            <td class="px-3 py-2">{{ $money($period['principal_base']) }}</td>
+                            <td class="px-3 py-2">{{ $money($period['interest']) }}</td>
+                            <td class="px-3 py-2">{{ $money($period['paid']) }}</td>
+                            <td @class(['px-3 py-2', 'text-red-700 font-medium' => $period['status'] === 'overdue'])>{{ $money($period['pending']) }}</td>
+                            <td class="px-3 py-2">
+                                <span class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium {{ $statusLabels[$period['status']][1] }}">{{ $statusLabels[$period['status']][0] }}</span>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         </div>
     </div>
 
@@ -88,7 +154,7 @@
                         $event.preventDefault();
                         Swal.fire({
                             title: '¿Registrar este abono?',
-                            text: 'Se aplicará al interés pendiente y luego al capital.',
+                            text: 'Se aplicará primero a los meses en mora, luego al mes en curso y el excedente a capital.',
                             icon: 'question',
                             showCancelButton: true,
                             confirmButtonText: 'Sí, registrar',
@@ -110,7 +176,14 @@
                     <x-money-input id="amount" class="mt-1" wire:model="amount" />
                     <x-input-error :messages="$errors->get('amount')" class="mt-1" />
                 </div>
-                <p class="text-xs text-gray-500">El abono se aplica primero al interés pendiente (${{ number_format($loan->outstanding_interest, 2) }}) y el excedente al capital.</p>
+                <div>
+                    <x-input-label for="paid_at" value="Fecha del abono" />
+                    <x-date-input id="paid_at" class="mt-1" wire:model="paid_at" />
+                    <x-input-error :messages="$errors->get('paid_at')" class="mt-1" />
+                </div>
+                <p class="text-xs text-gray-500">
+                    El abono se aplica primero al interés en mora ({{ $money($statement->overdueInterest) }}), luego al mes en curso ({{ $money($statement->currentInterest) }}) y el excedente al capital.
+                </p>
                 <x-primary-button>Registrar abono</x-primary-button>
             </form>
         </div>

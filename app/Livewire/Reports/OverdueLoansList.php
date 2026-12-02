@@ -12,11 +12,13 @@ class OverdueLoansList extends Component
 
     public function render()
     {
+        app(\App\Services\LoanLedger::class)->refreshStale();
+
         $query = Loan::query()
             ->where('status', Loan::STATUS_ACTIVE)
             ->where('next_interest_due_date', '<', now()->toDateString());
 
-        $total = (float) $query->clone()->sum('outstanding_interest');
+        $total = (float) $query->clone()->sum('overdue_interest');
 
         $loans = $query->with('borrower')
             ->orderBy('next_interest_due_date')
